@@ -76,15 +76,17 @@ cd app
 On first run `build.sh` fetches two cached helpers into `app/.build/`:
 
 - `android.jar` — compile-time framework stubs (API 33).
-- `dalvik-dx.jar` — a pure-Java `.class → .dex` dexer
-  (`com.jakewharton.android.repackaged:dalvik-dx`, from Maven Central).
+- `r8.jar` — Google's modern **d8** dexer, from the public R8 release bucket
+  (`storage.googleapis.com/r8-releases`). d8 produces optimal, fully
+  ART-compatible dex (the legacy `dx` could emit dex that crashes on launch on
+  recent Android).
 
 If you already have an Android SDK, it is used automatically
 (`$ANDROID_HOME/platforms/*/android.jar`), or override with
-`ANDROID_JAR=… DX_JAR=… ./build.sh`.
+`ANDROID_JAR=… D8_JAR=… ./build.sh`.
 
 The build pipeline is the classic pre-Gradle flow:
-`aapt` (resources + manifest) → `javac` → `dalvik-dx` (dex) → `aapt add` →
+`aapt` (resources + manifest) → `javac` → `d8` (dex) → `aapt add` →
 `zipalign` → `apksigner`.
 
 ## Tests

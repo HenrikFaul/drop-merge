@@ -18,7 +18,7 @@ BUILD=".build"
 mkdir -p "$BUILD"
 
 OUT_APK="$ROOT/DropAndMerge.apk"
-DX_VERSION="16.0.1"
+R8_VERSION="8.2.47"
 API="33"
 
 say() { printf '\033[1;36m▸ %s\033[0m\n' "$*"; }
@@ -38,15 +38,18 @@ if [ -z "${ANDROID_JAR:-}" ]; then
 fi
 say "android.jar: $ANDROID_JAR"
 
-# --- 2. dexer (.class -> .dex) -----------------------------------------------
-if [ -z "${DX_JAR:-}" ]; then
-    if [ -f "$BUILD/dalvik-dx.jar" ]; then
-        DX_JAR="$BUILD/dalvik-dx.jar"
+# --- 2. dexer: Google d8 (from the public R8 release bucket) -----------------
+# d8 produces modern, fully ART-compatible dex (the legacy `dx` could yield dex
+# that crashes on launch on recent Android). Override with D8_JAR=… (e.g. an
+# r8.jar / d8.jar from a local SDK) to skip the download.
+if [ -z "${D8_JAR:-}" ]; then
+    if [ -f "$BUILD/r8.jar" ]; then
+        D8_JAR="$BUILD/r8.jar"
     else
-        say "Fetching dexer (dalvik-dx $DX_VERSION)…"
-        curl -fSL -o "$BUILD/dalvik-dx.jar" \
-            "https://repo1.maven.org/maven2/com/jakewharton/android/repackaged/dalvik-dx/$DX_VERSION/dalvik-dx-$DX_VERSION.jar"
-        DX_JAR="$BUILD/dalvik-dx.jar"
+        say "Fetching dexer (d8 from R8 $R8_VERSION)…"
+        curl -fSL -o "$BUILD/r8.jar" \
+            "https://storage.googleapis.com/r8-releases/raw/$R8_VERSION/r8.jar"
+        D8_JAR="$BUILD/r8.jar"
     fi
 fi
 
@@ -57,10 +60,12 @@ javac -source 1.8 -target 1.8 -encoding UTF-8 \
     -bootclasspath "$ANDROID_JAR" -classpath "$ANDROID_JAR" \
     -d "$BUILD/classes" $(find src -name '*.java')
 
-# --- 4. dex ------------------------------------------------------------------
-say "Dexing…"
-java -cp "$DX_JAR" com.android.dx.command.Main \
-    --dex --min-sdk-version=21 --output="$BUILD/classes.dex" "$BUILD/classes"
+# --- 4. dex with d8 ----------------------------------------------------------
+say "Dexing (d8)…"
+jar cf "$BUILD/app-classes.jar" -C "$BUILD/classes" .
+rm -f "$BUILD/classes.dex"
+java -cp "$D8_JAR" com.android.tools.r8.D8 --release --min-api 21 \
+    --lib "$ANDROID_JAR" --output "$BUILD" "$BUILD/app-classes.jar"
 
 # --- 5. package manifest + resources into an APK -----------------------------
 say "Packaging resources…"
