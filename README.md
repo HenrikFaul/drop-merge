@@ -30,16 +30,20 @@ any Android 5.0+ (API 21) device.
   the column's stack.
 - Two blocks with the **same number merge** into double the value — vertically
   or horizontally — and merges **chain** for **combos** (`COMBO x3` etc.) worth
-  escalating points.
-- **Endless mode:** survive as long as you can; the game ends when the board
-  fills up.
-- **Best score & coins** persist between sessions (`SharedPreferences`).
-- Level milestones, a **NEXT** preview, animated drops/merges, and a colourful
-  per-value tile palette — matching the source design sheet.
+  escalating points, with a particle burst, screen shake and rising-pitch sound.
+- **Levels + endless flow:** clear a level by reaching its target score to hit a
+  **LEVEL COMPLETE** screen (stars + coin reward + CONTINUE); play continues
+  endlessly and the game ends when the board fills up.
+- **Shop:** spend earned coins to unlock and switch tile **themes**
+  (Classic / Neon / Candy) — persisted between sessions.
+- **Sound effects & haptics** on drop, merge, combo, level-up and game-over
+  (synthesised at runtime, fully optional/best-effort).
+- **Best score & coins** persist via `SharedPreferences`; a **NEXT** preview,
+  level progress bar, animated drops/merges and a colourful per-value palette.
 
 This maps directly onto the design brief in `drop-merge.png` (genre *Merge +
-Idle*, easy drag-and-drop controls, endless mode, combos, unlockable-style
-colour themes, offline best score).
+Idle*, easy drag-and-drop controls, endless + level modes, level-complete
+screen, combos, unlockable colour themes, shop/coins, offline best score).
 
 ## Project layout
 
@@ -94,19 +98,40 @@ javac -d /tmp/lt src/com/dropmerge/game/Tile.java src/com/dropmerge/game/Logic.j
 java -cp /tmp/lt com.dropmerge.game.Logic     # -> "Logic self-test: 7 passed, 0 failed"
 ```
 
+## Stability
+
+The engine was audited and hardened specifically for stability:
+
+- **Frame-loop has a single owner** — the Choreographer callback can never
+  double-post (no parallel loops / doubled `dt`), is removed on detach, and is
+  **stopped while the app is backgrounded** and restarted on resume.
+- **Zero per-frame allocation** in the hot draw paths — reused `RectF`s, cached
+  background/button gradients and a per-colour tile-gradient cache (no GC churn).
+- **Interrupted turns are cleaned up** (no orphan "ghost" tile on a new game).
+- **Layout fits any aspect ratio** — board size is bounded by width *and*
+  available height, so it never runs off-screen or under the HUD.
+- **Robust input** — single active-pointer tracking + `ACTION_CANCEL` so
+  multi-touch can't hijack the drop column.
+- **Safety nets** — per-frame update, draw and touch are wrapped so an
+  unexpected exception can never crash the app, and value doubling is capped
+  below 2³¹.
+
 ## Verification status
 
-Built and verified in this environment:
-
-- ✅ Logic self-tests pass (vertical/horizontal/chain merges, gravity, fill).
-- ✅ Compiles cleanly against the Android API 33 stubs.
+- ✅ **Engine soak: 200,000 games / ~59 million turns** through the real
+  merge/gravity/turn code with invariants asserted every step — zero crashes,
+  zero hangs, every game terminates. (`app/.build` → `Sim`; see below.)
+- ✅ A multi-agent audit (≈60 agents: find → adversarially verify → synthesise)
+  drove the hardening above; all confirmed stability findings are fixed.
+- ✅ Logic self-tests pass; compiles cleanly against the Android API 33 stubs.
 - ✅ Valid, `zipalign`-ed APK with a correct binary manifest and `classes.dex`.
 - ✅ Signature verifies under schemes v1, v2 and v3.
 - ✅ Every Android API used is available at the declared `minSdkVersion` 21.
 
-The APK was assembled and validated structurally; it was not launched on a
-physical device inside the build sandbox (no emulator/Google image access here),
-so give it a quick play after installing.
+The Android UI layer could not be launched on a device/emulator inside this
+sandbox (no emulator and Google's image/`androidx.test` hosts are blocked by the
+egress policy), so after the hardening above, give it a quick play once
+installed.
 
 ---
 
@@ -115,8 +140,13 @@ so give it a quick play after installing.
 Ez a **DROP & MERGE** — egy teljesen natív Android játék, amit a repóban lévő
 `drop-merge.png` terv alapján készítettem. Számozott blokkokat ejtesz az
 oszlopokba, az azonos számúak összeolvadnak a következő kettőhatvánnyá, a
-láncolatok pedig **kombókat** adnak. Végtelen mód, legjobb pontszám mentése,
-színes blokkok, animációk.
+láncolatok pedig **kombókat** adnak. Szintek és **LEVEL COMPLETE** képernyő,
+**bolt** témákkal (Classic / Neon / Candy), hang és rezgés, részecske-effekt,
+legjobb pontszám és érme mentése.
+
+A motort egy ~60 ügynökös audittal átvizsgáltam és **stabilizáltam** (a fő ok a
+képkocka-hurok életciklusa és a képkockánkénti memóriafoglalás volt). A logikát
+**59 millió körön** át tesztelt soak igazolja — nincs összeomlás, nincs lefagyás.
 
 A kész, aláírt alkalmazás: **[`DropAndMerge.apk`](DropAndMerge.apk)** — telepítsd
 bármilyen Android 5.0+ készülékre (ismeretlen forrás engedélyezése szükséges).

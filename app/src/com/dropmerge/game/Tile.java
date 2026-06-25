@@ -21,6 +21,10 @@ public class Tile {
     public float scale = 1f;
     public float alpha = 1f;
 
+    // Decorative drift speed for the menu background tiles (kept separate from
+    // scale so a fast tile is not also drawn oversized).
+    public float driftSpeed = 1f;
+
     // True while this tile is sliding/falling and should ignore taps.
     public boolean spawning;
 
