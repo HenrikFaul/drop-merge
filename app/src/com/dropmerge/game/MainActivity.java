@@ -8,6 +8,8 @@ import android.view.WindowManager;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 
@@ -18,6 +20,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // If the previous run crashed before we could show it (e.g. a
+        // background-activity-launch block), surface the saved trace now.
+        String prior = readAndClearCrash();
+        if (prior != null) { showText("DROP & MERGE — previous crash\n\n" + prior); return; }
+
         try {
             getWindow().setFlags(
                     WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
@@ -30,19 +38,18 @@ public class MainActivity extends Activity {
                                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
             } catch (Throwable ignored) { }
         } catch (Throwable t) {
-            showError(t);            // surface the fault instead of force-closing
+            StringWriter sw = new StringWriter();
+            t.printStackTrace(new PrintWriter(sw));
+            showText("DROP & MERGE — startup error\n\n" + t + "\n\n" + sw);
         }
     }
 
-    /** Last-resort in-process error display (covers faults inside onCreate). */
-    private void showError(Throwable t) {
+    private void showText(String msg) {
         try {
-            StringWriter sw = new StringWriter();
-            t.printStackTrace(new PrintWriter(sw));
             ScrollView scroll = new ScrollView(this);
             scroll.setBackgroundColor(0xFF12152B);
             TextView tv = new TextView(this);
-            tv.setText("DROP & MERGE — startup error\n\n" + t + "\n\n" + sw);
+            tv.setText(msg);
             tv.setTextColor(Color.WHITE);
             tv.setTextSize(11f);
             tv.setTextIsSelectable(true);
@@ -50,9 +57,20 @@ public class MainActivity extends Activity {
             tv.setPadding(p, p * 3, p, p);
             scroll.addView(tv);
             setContentView(scroll);
-        } catch (Throwable ignored) {
-            throw new RuntimeException(t);   // let the global handler take it
-        }
+        } catch (Throwable ignored) { }
+    }
+
+    private String readAndClearCrash() {
+        try {
+            File f = new File(getFilesDir(), App.CRASH_FILE);
+            if (!f.exists()) return null;
+            byte[] buf = new byte[(int) f.length()];
+            FileInputStream in = new FileInputStream(f);
+            int n = in.read(buf);
+            in.close();
+            f.delete();
+            return new String(buf, 0, Math.max(0, n), "UTF-8");
+        } catch (Throwable ignored) { return null; }
     }
 
     @Override protected void onResume() {
