@@ -1,0 +1,3 @@
+# Build cache: downloaded tooling (android.jar, dalvik-dx.jar), intermediates,
+# and the generated debug keystore. All are recreated by build.sh.
+.build/
